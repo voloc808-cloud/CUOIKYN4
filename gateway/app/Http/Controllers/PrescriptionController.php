@@ -9,15 +9,98 @@ final class PrescriptionController extends Controller
 {
     public function __construct(private readonly PrescriptionClient $prescriptions, private readonly CatalogClient $catalog) {}
     public function index(Request $request) { try { $status = request()->routeIs('prescriptions.pending') ? 'NEW' : (string) $request->query('status', ''); return view('prescriptions.index', ['prescriptions' => $this->prescriptions->list($this->token($request), $status, max(1, (int) $request->query('page', 1)))]); } catch (ServiceApiException|ServiceUnavailableException $e) { return back()->with('error', $e->getMessage()); } }
-    public function create(Request $request) { try { return view('prescriptions.create', ['medicines' => $this->catalog->medicines($this->token($request))['data'] ?? []]); } catch (ServiceApiException|ServiceUnavailableException $e) { return back()->with('error', $e->getMessage()); } }
+    public function create(Request $request)
+    {
+        try {
+            $firstPage = $this->catalog->medicines($this->token($request), '', 1);
+            $medicines = $firstPage['data'] ?? [];
+            $lastPage = max(1, (int) ($firstPage['last_page'] ?? 1));
+
+            for ($page = 2; $page <= $lastPage; $page++) {
+                $result = $this->catalog->medicines($this->token($request), '', $page);
+                $medicines = array_merge($medicines, $result['data'] ?? []);
+            }
+
+            return view('prescriptions.create', compact('medicines'));
+        } catch (ServiceApiException|ServiceUnavailableException $e) {
+            return back()->with('error', $e->getMessage());
+        }
+    }
     public function store(Request $request)
     {
         $data = $request->validate(['patient_name' => ['required','max:150'], 'patient_code' => ['nullable','max:50'], 'diagnosis' => ['nullable','max:1000'], 'items' => ['required','array','min:1'], 'items.*.medicine_id' => ['required','integer','distinct'], 'items.*.quantity' => ['required','numeric','gt:0'], 'items.*.instructions' => ['required','max:500']]);
         try { $item = $this->prescriptions->create($this->token($request), $data); return redirect()->route('prescriptions.show', $item['id'])->with('success', 'Kê đơn thành công.'); } catch (ServiceApiException|ServiceUnavailableException $e) { return back()->withInput()->with('error', $e->getMessage()); }
     }
-    public function show(Request $request, int $id) { try { return view('prescriptions.show', ['prescription' => $this->prescriptions->show($this->token($request), $id)]); } catch (ServiceApiException|ServiceUnavailableException $e) { return back()->with('error', $e->getMessage()); } }
+    public function show(Request $request, int $id)
+    {
+        try {
+            $prescription = $this->prescriptions->show($this->token($request), $id);
+            $payment = $prescription['payment'] ?? null;
+            $qrAvailable = $this->qrAvailable();
+            $qrPayment = null;
+
+            if (($payment['method'] ?? null) === 'QR' && ($payment['status'] ?? null) !== 'PAID' && $qrAvailable) {
+                $qrPayment = [
+                    'bankId' => (string) config('services.pims.payment_bank_id'),
+                    'accountId' => (string) config('services.pims.payment_account_no'),
+                    'accountName' => (string) config('services.pims.payment_account_name'),
+                    'amount' => (int) ($payment['patient_amount'] ?? 0),
+                    'description' => (string) $prescription['prescription_code'],
+                ];
+            }
+
+            return view('prescriptions.show', compact('prescription', 'qrPayment', 'qrAvailable'));
+        } catch (ServiceApiException|ServiceUnavailableException $e) {
+            return back()->with('error', $e->getMessage());
+        }
+    }
+
+    public function payment(Request $request, int $id)
+    {
+        $data = $request->validate([
+            'benefit_percent' => ['required', 'integer', 'in:0,80,95,100'],
+            'method' => ['required', 'in:CASH,QR'],
+            'items' => ['required', 'array', 'min:1'],
+            'items.*.medicine_id' => ['required', 'integer', 'min:1'],
+            'items.*.quantity' => ['required', 'numeric', 'gt:0'],
+            'items.*.unit_price' => ['required', 'integer', 'min:0'],
+            'items.*.insurance_unit_price' => ['required', 'integer', 'min:0'],
+            'items.*.insurance_price_override' => ['sometimes', 'boolean'],
+            'items.*.insurance_percent' => ['required', 'integer', 'between:0,100'],
+            'items.*.insurance_percent_override' => ['sometimes', 'boolean'],
+        ]);
+
+        if ($data['method'] === 'QR' && !$this->qrAvailable()) {
+            return back()->withInput()->with('error', 'Chưa cấu hình tài khoản nhận tiền QR. Hãy chọn tiền mặt hoặc cấu hình thông tin ngân hàng.');
+        }
+
+        try {
+            $this->prescriptions->createPayment($this->token($request), $id, $data);
+            return redirect()->route('prescriptions.show', $id)->with('success', 'Đã lập bảng thanh toán.');
+        } catch (ServiceApiException|ServiceUnavailableException $e) {
+            return back()->withInput()->with('error', $e->getMessage());
+        }
+    }
+
+    public function confirmPayment(Request $request, int $id)
+    {
+        try {
+            $this->prescriptions->confirmPayment($this->token($request), $id);
+            return redirect()->route('prescriptions.show', $id)->with('success', 'Đã xác nhận nhận tiền.');
+        } catch (ServiceApiException|ServiceUnavailableException $e) {
+            return back()->with('error', $e->getMessage());
+        }
+    }
     public function approve(Request $request, int $id) { return $this->action($request, fn ($token) => $this->prescriptions->approve($token, $id), $id, 'Đã duyệt và cấp phát thuốc.'); }
     public function reject(Request $request, int $id) { $data = $request->validate(['reason' => ['required','max:1000']]); return $this->action($request, fn ($token) => $this->prescriptions->reject($token, $id, $data['reason']), $id, 'Đã từ chối đơn thuốc.'); }
     private function action(Request $request, callable $callback, int $id, string $message) { try { $callback($this->token($request)); return redirect()->route('prescriptions.show', $id)->with('success', $message); } catch (ServiceApiException|ServiceUnavailableException $e) { return back()->with('error', $e->getMessage()); } }
     private function token(Request $request): string { return (string) $request->session()->get('pims_token'); }
+
+    private function qrAvailable(): bool
+    {
+        return preg_match('/^\d{6}$/', (string) config('services.pims.payment_bank_id')) === 1
+            && preg_match('/^[0-9]{1,19}$/', (string) config('services.pims.payment_account_no')) === 1
+            && trim((string) config('services.pims.payment_account_name')) !== '';
+    }
+
 }

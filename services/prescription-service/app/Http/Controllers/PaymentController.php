@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Exceptions\BusinessException;
+use App\Clients\CatalogClient;
 use App\Models\Prescription;
 use App\Models\PrescriptionPayment;
 use App\Services\InsuranceCalculator;
@@ -13,11 +14,20 @@ use Pims\Common\Http\ApiResponse;
 
 final class PaymentController extends Controller
 {
-    public function __construct(private readonly InsuranceCalculator $calculator) {}
+    public function __construct(private readonly InsuranceCalculator $calculator, private readonly CatalogClient $catalog) {}
 
     public function store(int $id, Request $request)
     {
         $data = $this->validated($request);
+        foreach ($data['items'] as &$item) {
+            $medicine = $this->catalog->medicine((int) $item['medicine_id'], (string) $request->bearerToken());
+            if (!($medicine['is_insurance_covered'] ?? false)) {
+                $item['insurance_unit_price'] = (int) $item['unit_price'];
+                $item['insurance_percent'] = 0;
+                $item['insurance_percent_override'] = true;
+            }
+        }
+        unset($item);
         $payment = DB::transaction(function () use ($id, $data) {
             $prescription = Prescription::with('details')->lockForUpdate()->findOrFail($id);
             if ($prescription->status !== Prescription::NEW) {
@@ -79,7 +89,9 @@ final class PaymentController extends Controller
             'items.*.quantity' => ['required', 'numeric', 'gt:0'],
             'items.*.unit_price' => ['required', 'integer', 'min:0'],
             'items.*.insurance_unit_price' => ['required', 'integer', 'min:0'],
+            'items.*.insurance_price_override' => ['sometimes', 'boolean'],
             'items.*.insurance_percent' => ['required', 'integer', 'between:0,100'],
+            'items.*.insurance_percent_override' => ['sometimes', 'boolean'],
         ])->validate();
     }
 }
