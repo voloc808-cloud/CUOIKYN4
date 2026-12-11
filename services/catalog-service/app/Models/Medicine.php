@@ -13,10 +13,10 @@ final class Medicine extends Model
 
     protected $fillable = [
         'base_unit_id', 'code', 'name', 'active_ingredient', 'strength',
-        'dosage_form', 'minimum_stock', 'is_active',
+        'dosage_form', 'minimum_stock', 'is_active', 'is_insurance_covered',
     ];
 
-    protected $casts = ['minimum_stock' => 'decimal:3', 'is_active' => 'boolean'];
+    protected $casts = ['minimum_stock' => 'decimal:3', 'is_active' => 'boolean', 'is_insurance_covered' => 'boolean'];
 
     public function baseUnit(): BelongsTo
     {

@@ -17,6 +17,7 @@ final class MedicineRequest extends ValidatedRequest
             'base_unit_id' => ['required', 'integer', 'exists:units,id'],
             'minimum_stock' => ['required', 'numeric', 'min:0'],
             'is_active' => ['sometimes', 'boolean'],
+            'is_insurance_covered' => ['sometimes', 'boolean'],
         ];
     }
 

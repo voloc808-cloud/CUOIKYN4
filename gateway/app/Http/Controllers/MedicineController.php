@@ -79,6 +79,7 @@ final class MedicineController extends Controller
             'active_ingredient' => ['required', 'max:250'], 'strength' => ['required', 'max:100'],
             'dosage_form' => ['nullable', 'max:120'], 'base_unit_id' => ['required', 'integer'],
             'minimum_stock' => ['required', 'numeric', 'min:0'], 'is_active' => ['required', 'boolean'],
+            'is_insurance_covered' => ['required', 'boolean'],
         ]);
     }
 
