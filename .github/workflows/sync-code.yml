@@ -1,0 +1,19 @@
+name: Auto Sync Test Branch
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - ny_test
+
+jobs:
+  sync:
+    runs-on: self-hosted
+    steps:
+      - name: Pull latest code into D:\PM_ChuyenNGhiep\DUANCUOIKYSOA
+        shell: cmd
+        run: |
+          cd /d "D:\PM_ChuyenNGhiep\DUANCUOIKYSOA"
+          git fetch origin ny_test
+          git checkout -B ny_test origin/ny_test
+          git log -n 5 --oneline
