@@ -20,6 +20,10 @@ final class ChatController extends Controller
         $role = (string) $request->session()->get('pims_user.role_code', '');
         $allowedPages = [
             'dashboard' => ['ADMIN', 'DOCTOR', 'PHARMACIST', 'MEDICAL_STAFF'],
+            'receptions.create' => ['MEDICAL_STAFF'],
+            'receptions.queue' => ['MEDICAL_STAFF', 'DOCTOR'],
+            'patients.history' => ['DOCTOR'],
+            'receipts.show' => ['MEDICAL_STAFF', 'PHARMACIST'],
             'prescriptions.create' => ['DOCTOR'],
             'prescriptions.index' => ['DOCTOR'],
             'prescriptions.show' => ['DOCTOR', 'PHARMACIST'],

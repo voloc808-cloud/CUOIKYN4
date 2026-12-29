@@ -18,15 +18,28 @@ final class OllamaRagService
         $pageChunks = array_values(array_filter($index, fn (array $chunk): bool => $this->chunkMatchesPage($chunk, $page)));
         if ($this->isExplicitWorkflowQuestion($question)) {
             $workflowTitles = match ($role) {
-                'DOCTOR' => ['Bác sĩ – kê đơn thuốc'],
+                'MEDICAL_STAFF' => [
+                    'Nhân viên y tế – tiếp nhận bệnh nhân',
+                    'Nhân viên y tế – quản lý phiếu tiếp nhận',
+                    'Nhân viên y tế và dược sĩ – xem và in biên lai thu tiền',
+                    'Tra cứu nhanh – tình huống tiếp nhận',
+                ],
+                'DOCTOR' => [
+                    'Bác sĩ – kê đơn thuốc',
+                    'Bác sĩ – hàng chờ khám và bắt đầu khám',
+                    'Bác sĩ – kê đơn từ phiếu tiếp nhận',
+                    'Bác sĩ – xem lịch sử bệnh nhân',
+                ],
                 'PHARMACIST' => [
                     'Dược sĩ – tính tiền, xác nhận và cấp phát đơn', 'Dược sĩ – xem thông tin thuốc',
                     'Dược sĩ – ngừng hoạt động nhà cung cấp', 'PHARMACIST – quản lý danh mục thuốc',
                     'PHARMACIST – quản lý nhà cung cấp', 'PHARMACIST – lập phiếu nhập kho',
                     'PHARMACIST – xem tồn theo lô và lịch sử biến động', 'PHARMACIST – lập phiếu xuất hủy',
                     'PHARMACIST – xử lý cảnh báo kho', 'PHARMACIST – xem và xuất báo cáo',
+                    'Dược sĩ – giải thích loại biến động kho',
+                    'Nhân viên y tế và dược sĩ – xem và in biên lai thu tiền',
                 ],
-                'ADMIN' => ['ADMIN – quản lý tài khoản'],
+                'ADMIN' => ['ADMIN – quản lý tài khoản', 'ADMIN – quản lý tài khoản và chuyên khoa bác sĩ'],
                 default => [],
             };
             foreach ($index as $chunk) {
@@ -75,6 +88,10 @@ final class OllamaRagService
     {
         return match (true) {
             $page === 'dashboard' => 'Tổng quan',
+            $page === 'receptions.create' => 'Tiếp nhận bệnh nhân',
+            $page === 'receptions.queue' => 'Hàng chờ / Phiếu tiếp nhận',
+            $page === 'patients.history' => 'Lịch sử bệnh nhân',
+            $page === 'receipts.show' => 'Biên lai thu tiền',
             str_starts_with($page, 'prescriptions.') => 'Kê đơn, lịch sử hoặc chi tiết đơn thuốc',
             str_starts_with($page, 'users.') => 'Quản lý tài khoản',
             str_starts_with($page, 'medicines.') => 'Danh mục thuốc',
@@ -100,13 +117,17 @@ final class OllamaRagService
         $title = (string) ($chunk['title'] ?? '');
         $needles = match (true) {
             $page === 'dashboard' => ['PIMS là gì', 'Quyền và chức năng theo vai trò', 'Phân quyền chi tiết', 'Bảo mật và giới hạn của chatbot'],
-            str_starts_with($page, 'prescriptions.') => ['Quy trình đơn thuốc', 'Tình huống đơn thuốc', 'Đơn thuốc, thanh toán và cấp phát', 'Bác sĩ – kê đơn thuốc', 'Dược sĩ – tính tiền'],
+            $page === 'receptions.create' => ['Phân quyền chi tiết', 'Nhân viên y tế – tiếp nhận bệnh nhân', 'Tra cứu nhanh – tình huống tiếp nhận'],
+            $page === 'receptions.queue' => ['Phân quyền chi tiết', 'Nhân viên y tế – quản lý phiếu tiếp nhận', 'Bác sĩ – hàng chờ khám', 'Tra cứu nhanh – tình huống tiếp nhận'],
+            $page === 'patients.history' => ['Phân quyền chi tiết', 'Bác sĩ – xem lịch sử bệnh nhân', 'Bác sĩ – hàng chờ khám'],
+            $page === 'receipts.show' => ['Phân quyền chi tiết', 'Nhân viên y tế và dược sĩ – xem và in biên lai thu tiền', 'Tra cứu nhanh – tình huống tiếp nhận'],
+            str_starts_with($page, 'prescriptions.') => ['Quy trình đơn thuốc', 'Tình huống đơn thuốc', 'Đơn thuốc, thanh toán và cấp phát', 'Bác sĩ – kê đơn thuốc', 'Bác sĩ – kê đơn từ phiếu tiếp nhận', 'Dược sĩ – tính tiền', 'Nhân viên y tế và dược sĩ – xem và in biên lai thu tiền'],
             str_starts_with($page, 'users.') => ['Quyền và chức năng theo vai trò', 'Phân quyền chi tiết', 'Đăng nhập và tài khoản', 'ADMIN – quản lý tài khoản'],
             str_starts_with($page, 'medicines.') => ['Thuốc, nhà cung cấp, nhập kho và lô', 'PHARMACIST – quản lý danh mục thuốc'],
             str_starts_with($page, 'suppliers.') => ['Thuốc, nhà cung cấp, nhập kho và lô', 'Dược sĩ – ngừng hoạt động nhà cung cấp', 'PHARMACIST – quản lý nhà cung cấp'],
             str_starts_with($page, 'inventory.receipts') => ['Nhập kho, lô và tồn kho', 'Nhập kho, lô và lỗi dữ liệu', 'PHARMACIST – lập phiếu nhập kho'],
             $page === 'inventory.batches' => ['Nhập kho, lô và tồn kho', 'Nhập kho, lô và lỗi dữ liệu', 'PHARMACIST – xem tồn theo lô'],
-            $page === 'inventory.movements' => ['Nhập kho, lô và tồn kho', 'PHARMACIST – xem tồn theo lô'],
+            $page === 'inventory.movements' => ['Nhập kho, lô và tồn kho', 'PHARMACIST – xem tồn theo lô', 'Dược sĩ – giải thích loại biến động kho'],
             str_starts_with($page, 'inventory.disposals') => ['Xuất hủy, cảnh báo và báo cáo', 'PHARMACIST – lập phiếu xuất hủy'],
             $page === 'inventory.alerts' => ['Cảnh báo và báo cáo', 'Xuất hủy, cảnh báo và báo cáo', 'PHARMACIST – xử lý cảnh báo'],
             str_starts_with($page, 'reports.') => ['Cảnh báo và báo cáo', 'Xuất hủy, cảnh báo và báo cáo', 'PHARMACIST – xem và xuất báo cáo'],
