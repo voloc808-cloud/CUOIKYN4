@@ -3,6 +3,7 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>@yield('title', 'PIMS')</title>
     @vite('resources/js/app.js')
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
@@ -25,7 +26,11 @@
             </div>
             <nav class="nav flex-column gap-1">
                 <a class="nav-link {{ request()->routeIs('dashboard') ? 'active' : '' }}" href="{{ route('dashboard') }}">Tổng quan</a>
-                @if(($currentUser['role_code'] ?? '') === 'DOCTOR')
+                @if(($currentUser['role_code'] ?? '') === 'MEDICAL_STAFF')
+                    <a class="nav-link {{ request()->routeIs('receptions.create') ? 'active' : '' }}" href="{{ route('receptions.create') }}">Tiếp nhận bệnh nhân</a>
+                    <a class="nav-link {{ request()->routeIs('receptions.queue') ? 'active' : '' }}" href="{{ route('receptions.queue') }}">Phiếu tiếp nhận</a>
+                @elseif(($currentUser['role_code'] ?? '') === 'DOCTOR')
+                    <a class="nav-link {{ request()->routeIs('receptions.queue') ? 'active' : '' }}" href="{{ route('receptions.queue') }}">Hàng chờ khám</a>
                     <a class="nav-link" href="{{ route('prescriptions.create') }}">Kê đơn</a>
                     <a class="nav-link" href="{{ route('prescriptions.index') }}">Lịch sử đơn</a>
                 @elseif(($currentUser['role_code'] ?? '') === 'ADMIN')
@@ -53,7 +58,7 @@
                 <div class="d-flex align-items-center gap-3">
                     <div class="text-end">
                         <strong>{{ $currentUser['name'] ?? '' }}</strong>
-                        <small class="d-block text-secondary">{{ match ($currentUser['role_code'] ?? '') { 'ADMIN' => 'Quản trị viên', 'DOCTOR' => 'Bác sĩ', 'PHARMACIST' => 'Dược sĩ / Nhân viên kho', default => '' } }}</small>
+                        <small class="d-block text-secondary">{{ match ($currentUser['role_code'] ?? '') { 'ADMIN' => 'Quản trị viên', 'DOCTOR' => 'Bác sĩ', 'PHARMACIST' => 'Dược sĩ / Nhân viên kho', 'MEDICAL_STAFF' => 'Nhân viên y tế', default => '' } }}</small>
                     </div>
                     <form method="POST" action="{{ route('logout') }}">@csrf<button class="btn btn-outline-danger btn-sm">Đăng xuất</button></form>
                 </div>
@@ -63,5 +68,6 @@
         </main>
     </div>
 </div>
+@include('partials.chatbox')
 </body>
 </html>

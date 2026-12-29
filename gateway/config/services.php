@@ -43,4 +43,11 @@ return [
         'prescription_url' => env('SERVICE_PRESCRIPTION_URL', 'http://prescription-service:8000'),
     ],
 
+    'ollama' => [
+        'base_url' => env('OLLAMA_BASE_URL', 'http://127.0.0.1:11434'),
+        'chat_model' => env('OLLAMA_CHAT_MODEL', 'gemma4:e2b'),
+        'embedding_model' => env('OLLAMA_EMBEDDING_MODEL', 'embeddinggemma:300m'),
+        'knowledge_path' => env('PIMS_KNOWLEDGE_PATH', base_path('../docs/ai-knowledge-base')),
+    ],
+
 ];
