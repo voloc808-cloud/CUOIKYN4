@@ -1,13 +1,14 @@
 <?php
 namespace App\Http\Controllers;
 use App\Clients\CatalogClient;
+use App\Clients\InventoryClient;
 use App\Clients\PrescriptionClient;
 use App\Exceptions\ServiceApiException;
 use Illuminate\Http\Request;
 use Pims\Common\Exceptions\ServiceUnavailableException;
 final class PrescriptionController extends Controller
 {
-    public function __construct(private readonly PrescriptionClient $prescriptions, private readonly CatalogClient $catalog) {}
+    public function __construct(private readonly PrescriptionClient $prescriptions, private readonly CatalogClient $catalog, private readonly InventoryClient $inventory) {}
     public function index(Request $request) { try { $status = request()->routeIs('prescriptions.pending') ? 'NEW' : (string) $request->query('status', ''); return view('prescriptions.index', ['prescriptions' => $this->prescriptions->list($this->token($request), $status, max(1, (int) $request->query('page', 1)))]); } catch (ServiceApiException|ServiceUnavailableException $e) { return back()->with('error', $e->getMessage()); } }
     public function create(Request $request)
     {
@@ -21,15 +22,42 @@ final class PrescriptionController extends Controller
                 $medicines = array_merge($medicines, $result['data'] ?? []);
             }
 
-            return view('prescriptions.create', compact('medicines'));
+            $expiredMedicineIds = array_fill_keys($this->inventory->medicineIdsWithOnlyExpiredBatches($this->token($request)), true);
+            $medicines = array_values(array_filter(
+                $medicines,
+                static fn (array $medicine): bool => !isset($expiredMedicineIds[(int) ($medicine['id'] ?? 0)])
+            ));
+
+            $reception = null;
+            if ($request->filled('reception_id')) {
+                $reception = $this->prescriptions->showReception($this->token($request), (int) $request->query('reception_id'));
+                if (($reception['status'] ?? '') !== 'IN_PROGRESS') {
+                    return redirect()->route('receptions.queue')->with('error', 'Bắt đầu khám phiếu được phân công trước khi kê đơn.');
+                }
+            }
+
+            return view($reception ? 'prescriptions.from-reception' : 'prescriptions.create', compact('medicines', 'reception'));
         } catch (ServiceApiException|ServiceUnavailableException $e) {
             return back()->with('error', $e->getMessage());
         }
     }
     public function store(Request $request)
     {
-        $data = $request->validate(['patient_name' => ['required','max:150'], 'patient_code' => ['nullable','max:50'], 'diagnosis' => ['nullable','max:1000'], 'items' => ['required','array','min:1'], 'items.*.medicine_id' => ['required','integer','distinct'], 'items.*.quantity' => ['required','numeric','gt:0'], 'items.*.instructions' => ['required','max:500']]);
-        try { $item = $this->prescriptions->create($this->token($request), $data); return redirect()->route('prescriptions.show', $item['id'])->with('success', 'Kê đơn thành công.'); } catch (ServiceApiException|ServiceUnavailableException $e) { return back()->withInput()->with('error', $e->getMessage()); }
+        $data = $request->validate(['patient_name' => ['required','max:150'], 'patient_code' => ['nullable','max:50'], 'reception_id' => ['nullable','integer','min:1'], 'diagnosis' => ['nullable','max:1000'], 'items' => ['required','array','min:1'], 'items.*.medicine_id' => ['required','integer','distinct'], 'items.*.quantity' => ['required','numeric','gt:0'], 'items.*.instructions' => ['required','max:500']]);
+        try {
+            $token = $this->token($request);
+            $expiredMedicineIds = array_fill_keys($this->inventory->medicineIdsWithOnlyExpiredBatches($token), true);
+            foreach ($data['items'] as $item) {
+                if (isset($expiredMedicineIds[(int) $item['medicine_id']])) {
+                    return back()->withInput()->with('error', 'Có thuốc đã hết hạn. Tải lại danh sách thuốc trước khi kê đơn.');
+                }
+            }
+
+            $prescription = $this->prescriptions->create($token, $data);
+            return redirect()->route('prescriptions.show', $prescription['id'])->with('success', 'Kê đơn thành công.');
+        } catch (ServiceApiException|ServiceUnavailableException $exception) {
+            return back()->withInput()->with('error', $exception->getMessage());
+        }
     }
     public function show(Request $request, int $id)
     {

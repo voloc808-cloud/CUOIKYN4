@@ -4,6 +4,7 @@ use App\Clients\CatalogClient;
 use App\Clients\InventoryClient;
 use App\Exceptions\BusinessException;
 use App\Models\Prescription;
+use App\Models\PatientReception;
 use App\Repositories\PrescriptionRepository;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -25,8 +26,29 @@ final class PrescriptionService
     {
         foreach ($data['items'] as $item) $this->catalog->medicine((int) $item['medicine_id'], $token);
         return DB::transaction(function () use ($data, $doctorId): Prescription {
-            $prescription = Prescription::create(['prescription_code' => 'DT-'.\Illuminate\Support\Carbon::now()->format('YmdHis').'-'.random_int(100, 999), 'doctor_id' => $doctorId, 'patient_name' => $data['patient_name'], 'patient_code' => $data['patient_code'] ?? null, 'diagnosis' => $data['diagnosis'] ?? null, 'status' => Prescription::NEW]);
+            $reception = null;
+            if (!empty($data['reception_id'])) {
+                $reception = PatientReception::query()->lockForUpdate()->findOrFail((int) $data['reception_id']);
+                if ((int) $reception->assigned_doctor_id !== $doctorId) {
+                    throw new BusinessException('Báº¡n khÃ´ng Ä‘Æ°á»£c kÃª Ä‘Æ¡n cho phiáº¿u Ä‘Ã£ phÃ¢n cho bÃ¡c sÄ© khÃ¡c', 'FORBIDDEN', 403);
+                }
+                if ($reception->status !== PatientReception::IN_PROGRESS || $reception->prescription()->exists()) {
+                    throw new BusinessException('Phiáº¿u tiáº¿p nháº­n khÃ´ng cÃ²n á»Ÿ tráº¡ng thÃ¡i cÃ³ thá»ƒ kÃª Ä‘Æ¡n', 'RECEPTION_NOT_PRESCRIBABLE', 409);
+                }
+            }
+
+            $prescription = Prescription::create([
+                'prescription_code' => 'DT-'.\Illuminate\Support\Carbon::now()->format('YmdHis').'-'.random_int(100, 999),
+                'doctor_id' => $doctorId,
+                'patient_id' => $reception?->patient_id,
+                'patient_name' => $reception?->patient_name ?? $data['patient_name'],
+                'patient_code' => $reception?->patient_code ?? ($data['patient_code'] ?? null),
+                'diagnosis' => $data['diagnosis'] ?? null,
+                'reception_id' => $reception?->id,
+                'status' => Prescription::NEW,
+            ]);
             foreach ($data['items'] as $item) $prescription->details()->create($item);
+            if ($reception !== null) $reception->update(['status' => PatientReception::DONE]);
             return $prescription->load('details');
         });
     }
@@ -70,6 +92,9 @@ final class PrescriptionService
             return $prescription->fresh('details');
         }
         $this->assertNew($prescription);
+        if (!$prescription->payment || $prescription->payment->status !== 'PAID') {
+            throw new BusinessException('Cần lập và xác nhận thanh toán trước khi cấp phát thuốc', 'PAYMENT_REQUIRED', 409);
+        }
         $items = $prescription->details->map(fn ($item) => ['medicine_id' => (int) $item->medicine_id, 'quantity' => (float) $item->quantity])->all();
         $this->saga->run(
             function () use ($items, $token, $correlationId, $id): void { $this->log($correlationId, $id, 'checking_stock'); $check = $this->inventory->check($items, $token); if (!($check['available'] ?? false)) throw new BusinessException('Không đủ tồn kho khả dụng', 'INSUFFICIENT_STOCK', 409); },

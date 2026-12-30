@@ -24,6 +24,12 @@ paths:
       operationId: checkStock
       parameters: [{$ref: '#/components/parameters/InternalKey'}]
       responses: {'200': {$ref: '#/components/responses/Success'}, '422': {description: INSUFFICIENT_STOCK}}
+  /internal/v1/stock/expired-medicines:
+    get:
+      operationId: listMedicinesWithOnlyExpiredBatches
+      description: Returns medicine IDs that have batches and whose batches have all expired before today.
+      parameters: [{$ref: '#/components/parameters/InternalKey'}]
+      responses: {'200': {$ref: '#/components/responses/Success'}}
   /internal/v1/reports/stock:
     get:
       operationId: internalStockReport

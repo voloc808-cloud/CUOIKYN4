@@ -22,7 +22,9 @@ final class MedicineController extends Controller
         } catch (ServiceApiException|ServiceUnavailableException $exception) {
             return back()->with('error', $exception->getMessage());
         }
-        return view('medicines.index', compact('medicines'));
+        $expiredMedicineIds = array_fill_keys($this->inventory->medicineIdsWithOnlyExpiredBatches($this->token($request)), true);
+        $hasExpiredBatchIds = array_fill_keys($this->inventory->medicineIdsWithExpiredBatches($this->token($request)), true);
+        return view('medicines.index', compact('medicines', 'expiredMedicineIds', 'hasExpiredBatchIds'));
     }
 
     public function create(Request $request)
@@ -79,6 +81,7 @@ final class MedicineController extends Controller
             'active_ingredient' => ['required', 'max:250'], 'strength' => ['required', 'max:100'],
             'dosage_form' => ['nullable', 'max:120'], 'base_unit_id' => ['required', 'integer'],
             'minimum_stock' => ['required', 'numeric', 'min:0'], 'is_active' => ['required', 'boolean'],
+            'is_insurance_covered' => ['required', 'boolean'],
         ]);
     }
 

@@ -26,7 +26,7 @@ final class InsuranceCalculator
             $amount = (int) round($quantity * $price);
             $base = (int) round($quantity * $coveredPrice);
             $percentOverridden = (bool) ($item['insurance_percent_override'] ?? false);
-            $effectivePercent = $percentOverridden ? $medicinePercent : $benefitPercent;
+            $effectivePercent = $benefitPercent * $medicinePercent / 100;
             $paidByInsurance = min($amount, (int) round($base * $effectivePercent / 100));
             $total += $amount;
             $insurance += $paidByInsurance;
@@ -36,7 +36,8 @@ final class InsuranceCalculator
                 'unit_price' => $price,
                 'insurance_unit_price' => $coveredPrice,
                 'insurance_price_override' => (bool) ($item['insurance_price_override'] ?? false),
-                'insurance_percent' => $effectivePercent,
+                'insurance_percent' => $medicinePercent,
+                'effective_insurance_percent' => round($effectivePercent, 2),
                 'insurance_percent_override' => $percentOverridden,
                 'total' => $amount,
                 'insurance_amount' => $paidByInsurance,

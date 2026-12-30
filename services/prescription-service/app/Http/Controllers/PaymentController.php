@@ -72,11 +72,63 @@ final class PaymentController extends Controller
             }
             $payment = PrescriptionPayment::where('prescription_id', $id)->lockForUpdate()->firstOrFail();
             if ($payment->status !== 'PAID') {
-                $payment->update(['status' => 'PAID', 'confirmed_by' => (int) $request->attributes->get('auth_user')->id, 'confirmed_at' => Carbon::now()]);
+                $confirmedAt = Carbon::now();
+                $payment->update([
+                    'status' => 'PAID',
+                    'confirmed_by' => (int) $request->attributes->get('auth_user')->id,
+                    'confirmed_at' => $confirmedAt,
+                    'receipt_code' => $this->receiptCode($payment, $confirmedAt),
+                    'receipt_issued_at' => $confirmedAt,
+                ]);
             }
             return $payment;
         });
         return ApiResponse::success($payment, 'Đã xác nhận nhận tiền');
+    }
+
+    public function receipt(int $id, Request $request)
+    {
+        $user = $request->attributes->get('auth_user');
+        $receipt = DB::transaction(function () use ($id, $user): array {
+            $prescription = Prescription::query()->with('reception')->lockForUpdate()->findOrFail($id);
+            $payment = PrescriptionPayment::query()->where('prescription_id', $id)->lockForUpdate()->first();
+            if (!$payment || $payment->status !== 'PAID') {
+                throw new BusinessException('Chỉ in được biên lai sau khi đã xác nhận nhận tiền', 'PAYMENT_NOT_CONFIRMED', 409);
+            }
+            if ($user->role_code === 'MEDICAL_STAFF'
+                && (!$prescription->reception || (int) $prescription->reception->received_by !== (int) $user->id)) {
+                throw new BusinessException('Bạn chỉ được in biên lai cho phiếu mình đã tiếp nhận', 'FORBIDDEN', 403);
+            }
+            if ($payment->receipt_code === null) {
+                $issuedAt = $payment->confirmed_at ?? Carbon::now();
+                $payment->update([
+                    'receipt_code' => $this->receiptCode($payment, $issuedAt),
+                    'receipt_issued_at' => $issuedAt,
+                ]);
+            } elseif ($payment->receipt_issued_at === null) {
+                $payment->update(['receipt_issued_at' => $payment->confirmed_at ?? Carbon::now()]);
+            }
+
+            return [
+                'receipt_code' => $payment->receipt_code,
+                'issued_at' => $payment->receipt_issued_at,
+                'prescription_code' => $prescription->prescription_code,
+                'patient_name' => $prescription->patient_name,
+                'patient_code' => $prescription->patient_code,
+                'total' => (int) $payment->total,
+                'insurance_amount' => (int) $payment->insurance_amount,
+                'patient_amount' => (int) $payment->patient_amount,
+                'method' => $payment->method,
+                'confirmed_at' => $payment->confirmed_at,
+            ];
+        });
+
+        return ApiResponse::success($receipt);
+    }
+
+    private function receiptCode(PrescriptionPayment $payment, Carbon $issuedAt): string
+    {
+        return 'BL-'.$issuedAt->format('Ymd').'-'.str_pad((string) $payment->id, 8, '0', STR_PAD_LEFT);
     }
 
     private function validated(Request $request): array

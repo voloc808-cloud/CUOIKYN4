@@ -17,7 +17,7 @@ final class AlertService
         })->values();
         $available = Batch::whereDate('expires_at', '>=', $today->toDateString())->where('quantity_remaining', '>', 0)->selectRaw('medicine_id, SUM(quantity_remaining) as available')->groupBy('medicine_id')->pluck('available', 'medicine_id');
         $lowStock = $thresholds->filter(fn ($medicine) => (float) ($available[(int) $medicine['id']] ?? 0) < (float) $medicine['minimum_stock'])->map(fn ($medicine) => ['level' => 'WARNING', 'medicine_id' => $medicine['id'], 'medicine_code' => $medicine['code'], 'medicine_name' => $medicine['name'], 'available' => (float) ($available[(int) $medicine['id']] ?? 0), 'minimum_stock' => (float) $medicine['minimum_stock']])->values();
-        return ['settings' => $setting, 'expiry' => $expiry, 'low_stock' => $lowStock, 'summary' => ['critical' => $expiry->where('level', 'CRITICAL')->count(), 'expiring' => $expiry->where('level', 'WARNING')->count(), 'low_stock' => $lowStock->count()]];
+        return ['settings' => $setting, 'expiry' => $expiry, 'low_stock' => $lowStock, 'summary' => ['critical' => $expiry->where('level', 'CRITICAL')->count(), 'expiring' => $expiry->where('level', 'WARNING')->count(), 'low_stock' => $lowStock->count()], 'expiry_filter_until' => $limit->toDateString()];
     }
     public function update(array $data): AlertSetting { $setting = AlertSetting::firstOrCreate([], ['expiry_warning_days' => 30]); $setting->update($data); return $setting; }
 }
