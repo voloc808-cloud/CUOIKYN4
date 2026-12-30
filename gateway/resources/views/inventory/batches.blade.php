@@ -4,7 +4,7 @@
 @section('subheading', 'Sắp xếp theo hạn sử dụng gần nhất')
 @section('content')
 <div class="card content-card"><div class="card-body">
-<form class="d-flex gap-2 mb-3" style="max-width:420px"><input class="form-control" name="search" value="{{ request('search') }}" placeholder="Tìm mã lô"><button class="btn btn-outline-primary">Tìm</button></form>
+<form class="d-flex gap-2 mb-3" style="max-width:420px"><input class="form-control" name="search" value="{{ request('search') }}" placeholder="Tìm tên thuốc hoặc mã lô"><button class="btn btn-outline-primary">Tìm</button></form>
 <div class="table-responsive"><table class="table align-middle"><thead><tr><th>Thuốc</th><th>Mã lô</th><th>NSX</th><th>HSD</th><th>Đã nhập</th><th>Còn lại</th><th>Trạng thái HSD</th></tr></thead><tbody>
 @forelse(($batches['data'] ?? []) as $batch)
 @php($expiryTimestamp = strtotime($batch['expires_at']))

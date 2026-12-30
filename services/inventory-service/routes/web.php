@@ -36,6 +36,8 @@ $router->group([
     'middleware' => ['jwt', 'internal'],
 ], function () use ($router): void {
     $router->get('/medicines/{medicineId:[0-9]+}/has-batches', 'InventoryController@hasBatches');
+    $router->get('/stock/expired-medicines', 'InventoryController@medicinesWithOnlyExpiredBatches');
+    $router->get('/stock/medicines-with-expired-batches', 'InventoryController@medicinesWithExpiredBatches');
     $router->post('/stock/check', 'StockController@check');
     $router->post('/stock/deduct-fefo', 'StockController@deduct');
     $router->post('/stock/restore', 'StockController@restore');

@@ -45,4 +45,10 @@ final class InventoryController extends Controller
     {
         return ApiResponse::success(['has_batches' => $this->inventory->hasBatches($medicineId)]);
     }
+
+    public function medicinesWithOnlyExpiredBatches()
+    {
+        return ApiResponse::success(['expired_medicine_ids' => $this->inventory->medicineIdsWithOnlyExpiredBatches()]);
+    }
+    public function medicinesWithExpiredBatches() { return ApiResponse::success(['expired_medicine_ids' => $this->inventory->medicineIdsWithExpiredBatches()]); }
 }

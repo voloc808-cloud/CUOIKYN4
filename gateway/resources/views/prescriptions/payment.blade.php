@@ -1,4 +1,6 @@
 @php($payment = $prescription['payment'] ?? null)
+@php($receptionBenefit = (($prescription['reception']['has_insurance'] ?? false) ? (int) ($prescription['reception']['insurance_benefit_percent'] ?? 0) : 0))
+@php($defaultBenefit = $payment['benefit_percent'] ?? $receptionBenefit)
 
 @if(!$payment || $payment['status'] !== 'PAID')
 <div class="card content-card mb-3">
@@ -10,10 +12,11 @@
             <label class="form-label" for="benefit_percent">Mức hưởng BHYT trên thẻ</label>
             <select id="benefit_percent" class="form-select mb-3" name="benefit_percent">
                 @foreach([0, 80, 95, 100] as $rate)
-                    <option value="{{ $rate }}" @selected(old('benefit_percent', $payment['benefit_percent'] ?? 0) == $rate)>{{ $rate }}%</option>
+                    <option value="{{ $rate }}" @selected(old('benefit_percent', $defaultBenefit) == $rate)>{{ $rate }}%</option>
                 @endforeach
             </select>
 
+            <p class="small text-secondary">Tỷ lệ theo thuốc được nhân với mức hưởng trên thẻ. Thuốc thuộc diện BHYT mặc định 100%; có thể chỉnh riêng từng thuốc.</p>
             <div class="table-responsive">
                 <table class="table align-middle">
                     <thead><tr><th>Thuốc</th><th>Số lượng</th><th>Giá bán/đv</th><th>Giá BHYT/đv</th><th>BHYT chi trả (%)</th></tr></thead>
@@ -21,7 +24,7 @@
                     @foreach($prescription['details'] as $i => $detail)
                         @php($saved = collect($payment['items'] ?? [])->firstWhere('medicine_id', $detail['medicine_id']))
                         @php($overridden = (bool) old('items.'.$i.'.insurance_percent_override', $saved['insurance_percent_override'] ?? false))
-                        @php($defaultPercent = old('benefit_percent', $payment['benefit_percent'] ?? 0))
+                        @php($defaultMedicinePercent = 100)
                         @php($insurancePriceOverridden = (bool) old('items.'.$i.'.insurance_price_override', $saved['insurance_price_override'] ?? false))
                         <tr>
                             <td>
@@ -38,7 +41,7 @@
                             </td>
                             <td>
                                 <input type="hidden" name="items[{{ $i }}][insurance_percent_override]" value="{{ $overridden ? 1 : 0 }}" class="insurance-override">
-                                <input class="form-control insurance-percent" type="number" min="0" max="100" name="items[{{ $i }}][insurance_percent]" value="{{ ($detail['medicine']['is_insurance_covered'] ?? false) ? ($overridden ? old('items.'.$i.'.insurance_percent', $saved['insurance_percent'] ?? $defaultPercent) : $defaultPercent) : 0 }}" @readonly(!($detail['medicine']['is_insurance_covered'] ?? false)) required>
+                                <input class="form-control insurance-percent" type="number" min="0" max="100" name="items[{{ $i }}][insurance_percent]" value="{{ ($detail['medicine']['is_insurance_covered'] ?? false) ? old('items.'.$i.'.insurance_percent', $saved['insurance_percent'] ?? $defaultMedicinePercent) : 0 }}" @readonly(!($detail['medicine']['is_insurance_covered'] ?? false)) required>
                             </td>
                         </tr>
                     @endforeach
@@ -61,16 +64,11 @@
                 const rate = document.getElementById('benefit_percent');
                 const form = rate?.closest('form');
                 if (!form) return;
-                const syncDefaults = () => form.querySelectorAll('.insurance-percent').forEach((input) => {
-                    const override = input.closest('td').querySelector('.insurance-override');
-                    if (override?.value !== '1' && !input.readOnly) input.value = rate.value;
-                });
                 const syncInsurancePrices = () => form.querySelectorAll('.insurance-unit-price').forEach((input) => {
                     const override = input.closest('td').querySelector('.insurance-price-override');
                     const row = input.closest('tr');
                     if (override?.value !== '1') input.value = row.querySelector('.sale-price').value;
                 });
-                rate.addEventListener('change', syncDefaults);
                 form.querySelectorAll('.insurance-percent:not([readonly])').forEach((input) => input.addEventListener('input', () => {
                     input.closest('td').querySelector('.insurance-override').value = '1';
                 }));
@@ -78,7 +76,6 @@
                     input.closest('td').querySelector('.insurance-price-override').value = '1';
                 }));
                 form.querySelectorAll('.sale-price').forEach((input) => input.addEventListener('input', syncInsurancePrices));
-                syncDefaults();
                 syncInsurancePrices();
             })();
         </script>
@@ -118,6 +115,7 @@
                 @csrf
                 <button class="btn btn-success" onclick="return confirm('Đã thanh toán. Duyệt và cấp phát thuốc?')">Duyệt và cấp phát</button>
             </form>
+            <a class="btn btn-outline-primary mt-2" href="{{ route('receipts.show', $prescription['id']) }}">Xem / in biên lai</a>
         @endif
     </div>
 </div>

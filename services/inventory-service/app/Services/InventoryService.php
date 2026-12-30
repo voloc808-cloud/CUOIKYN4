@@ -65,6 +65,8 @@ final class InventoryService
     }
     public function movements(): LengthAwarePaginator { return $this->enrich($this->inventory->movements()); }
     public function hasBatches(int $medicineId): bool { return $this->inventory->hasBatches($medicineId); }
+    public function medicineIdsWithOnlyExpiredBatches(): array { return $this->inventory->medicineIdsWithOnlyExpiredBatches(); }
+    public function medicineIdsWithExpiredBatches(): array { return $this->inventory->medicineIdsWithExpiredBatches(); }
 
     public function import(array $data, int $actorId, string $token): ImportReceipt
     {

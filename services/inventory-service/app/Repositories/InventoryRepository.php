@@ -43,6 +43,30 @@ final class InventoryRepository
         return Batch::where('medicine_id', $medicineId)->exists();
     }
 
+    public function medicineIdsWithOnlyExpiredBatches(): array
+    {
+        $today = \Illuminate\Support\Carbon::now()->toDateString();
+        $medicineIdsWithAnyBatch = Batch::query()
+            ->select('medicine_id')
+            ->distinct()
+            ->pluck('medicine_id')
+            ->map(fn ($id): int => (int) $id);
+        $medicineIdsWithUnexpiredBatch = Batch::query()
+            ->whereDate('expires_at', '>=', $today)
+            ->where('quantity_remaining', '>', 0)
+            ->select('medicine_id')
+            ->distinct()
+            ->pluck('medicine_id')
+            ->map(fn ($id): int => (int) $id);
+
+        return $medicineIdsWithAnyBatch->diff($medicineIdsWithUnexpiredBatch)->values()->all();
+    }
+
+    public function medicineIdsWithExpiredBatches(): array
+    {
+        return Batch::query()->whereDate('expires_at', '<', \Illuminate\Support\Carbon::now()->toDateString())->distinct()->pluck('medicine_id')->map(fn ($id): int => (int) $id)->values()->all();
+    }
+
     public function batchCodeExists(int $medicineId, string $batchCode): bool
     {
         return Batch::where('medicine_id', $medicineId)->where('batch_code', $batchCode)->exists();
