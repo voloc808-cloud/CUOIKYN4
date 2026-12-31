@@ -40,6 +40,13 @@ final class PrescriptionClient
     {
         return $this->request('POST', "/internal/v1/receptions/{$id}/start", $token, ['headers' => ['X-Internal-Key' => (string) env('INTERNAL_API_KEY')]]);
     }
+    public function completeWithoutPrescription(string $token, int $id, array $data): array
+    {
+        return $this->request('POST', "/internal/v1/receptions/{$id}/complete-without-prescription", $token, [
+            'json' => $data,
+            'headers' => ['X-Internal-Key' => (string) env('INTERNAL_API_KEY')],
+        ]);
+    }
     public function cancelReception(string $token, int $id): array
     {
         return $this->request('PATCH', "/internal/v1/receptions/{$id}/cancel", $token, ['headers' => ['X-Internal-Key' => (string) env('INTERNAL_API_KEY')]]);

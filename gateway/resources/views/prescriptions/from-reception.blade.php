@@ -1,20 +1,22 @@
 @extends('layouts.app')
 
-@section('title', 'Kê đơn từ phiếu tiếp nhận - PIMS')
-@section('heading', 'Khám và kê đơn')
+@section('title', 'Khám bệnh - PIMS')
+@section('heading', 'Khám bệnh')
 @section('subheading', 'Thông tin bệnh nhân được lấy từ phiếu tiếp nhận đã phân cho bạn.')
 
 @section('content')
-@if(empty($medicines))
-    <div class="alert alert-warning">Không có thuốc trong danh mục còn lô chưa hết hạn.</div>
-@endif
 <form method="POST" action="{{ route('prescriptions.store') }}" class="card content-card">
     @csrf
     <div class="card-body">
         <input type="hidden" name="reception_id" value="{{ $reception['id'] }}">
         <input type="hidden" name="patient_name" value="{{ $reception['patient_name'] }}">
         <input type="hidden" name="patient_code" value="{{ $reception['patient_code'] ?? '' }}">
-        <div class="alert alert-info"><strong>Phiếu {{ $reception['reception_code'] }} · {{ $reception['specialty_name'] }}</strong><br>Phụ trách: {{ $reception['assigned_doctor_name'] }}. Khi lưu đơn, phiếu sẽ chuyển sang “Đã hoàn tất”.</div>
+        <div class="alert alert-info d-flex flex-wrap align-items-center justify-content-between gap-2">
+            <div><strong>Phiếu {{ $reception['reception_code'] }} · {{ $reception['specialty_name'] }}</strong><br>Phụ trách: {{ $reception['assigned_doctor_name'] }}</div>
+            @if(!empty($reception['patient_id']))
+                <a class="btn btn-sm btn-outline-primary" target="_blank" rel="noopener" href="{{ route('patients.history', $reception['patient_id']) }}">Xem lịch sử khám</a>
+            @endif
+        </div>
 
         <section class="border rounded p-3 mb-4">
             <h2 class="h6 mb-3">Thông tin bệnh nhân</h2>
@@ -31,34 +33,97 @@
             </div>
         </section>
 
-        <div class="mb-3"><label class="form-label" for="diagnosis">Chẩn đoán</label><textarea id="diagnosis" class="form-control" name="diagnosis" maxlength="1000">{{ old('diagnosis', $reception['initial_symptoms'] ?? '') }}</textarea></div>
-        <hr>
-        <div class="d-flex justify-content-between mb-2"><div><h2 class="h6 mb-0">Danh sách thuốc</h2><small class="text-secondary">Ẩn thuốc đã hết hạn.</small></div><button type="button" class="btn btn-sm btn-outline-primary" onclick="addReceptionMedicine()">Thêm thuốc</button></div>
-        <div id="reception-items">
-            <div class="row g-2 mb-2 reception-medicine-row">
-                <div class="col-md-5"><select class="form-select medicine" name="items[0][medicine_id]" required><option value="">Chọn thuốc</option>@foreach($medicines as $medicine)<option value="{{ $medicine['id'] }}">{{ $medicine['code'] }} - {{ $medicine['name'] }}</option>@endforeach</select></div>
-                <div class="col-md-2"><input type="number" step="0.001" min="0.001" class="form-control quantity" name="items[0][quantity]" placeholder="Số lượng" required></div>
-                <div class="col-md-4"><input class="form-control instructions" name="items[0][instructions]" maxlength="500" placeholder="Cách dùng" required></div>
-                <div class="col-md-1"><button type="button" class="btn btn-outline-danger" onclick="this.closest('.reception-medicine-row').remove();renameReceptionRows()">×</button></div>
+        @php
+            $sameVisit = (string) old('reception_id') === (string) $reception['id'];
+            $items = $sameVisit && is_array(old('items')) ? array_values(old('items')) : [];
+        @endphp
+        <section aria-labelledby="outcome-heading">
+            <h2 id="outcome-heading" class="h6">Kết quả khám</h2>
+            <div class="row g-3">
+                <div class="col-lg-6">
+                    <label class="form-label" for="diagnosis">Chẩn đoán <span class="text-danger">*</span></label>
+                    <textarea id="diagnosis" name="diagnosis" class="form-control" rows="3" maxlength="1000" required
+                        placeholder="Nhập chẩn đoán của bác sĩ">{{ $sameVisit ? old('diagnosis') : '' }}</textarea>
+                </div>
+                <div class="col-lg-6">
+                    <label class="form-label" for="medical_advice">Lời dặn <span class="text-secondary">(nếu có)</span></label>
+                    <textarea id="medical_advice" name="medical_advice" class="form-control" rows="3" maxlength="2000"
+                        placeholder="Hướng dẫn theo dõi, chăm sóc hoặc hẹn tái khám">{{ $sameVisit ? old('medical_advice') : '' }}</textarea>
+                </div>
             </div>
+            <p class="form-text mb-0">Chẩn đoán và lời dặn sẽ được lưu trong lịch sử khám của bệnh nhân.</p>
+        </section>
+        <hr>
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+            <h2 class="h6 mb-0">Danh sách thuốc</h2>
+            <button type="button" id="add-medicine" class="btn btn-sm btn-outline-primary" @disabled(empty($medicines))>Thêm thuốc</button>
         </div>
-        <button class="btn btn-primary mt-3">Lưu đơn thuốc</button>
-        <a class="btn btn-outline-secondary mt-3" href="{{ route('receptions.queue', ['status' => 'IN_PROGRESS']) }}">Quay lại hàng chờ</a>
+        @if(empty($medicines))
+            <div class="alert alert-warning">{{ $medicineWarning ?? 'Không có thuốc phù hợp để kê đơn.' }} Bạn vẫn có thể hoàn tất khám không kê thuốc.</div>
+        @endif
+        <div id="reception-items">
+            @foreach($items as $index => $item)
+                @include('prescriptions.medicine-row', ['index' => $index, 'item' => $item])
+            @endforeach
+        </div>
+        <p class="text-secondary small" id="medicine-hint" aria-live="polite">Chưa có thuốc. Chọn “Thêm thuốc” nếu cần kê đơn.</p>
+
+        <div class="d-flex flex-wrap gap-2 mt-4">
+            <a class="btn btn-outline-secondary me-auto" href="{{ route('receptions.queue', ['status' => 'IN_PROGRESS']) }}">Quay lại hàng chờ</a>
+            <button type="submit" id="complete-visit" class="btn btn-primary"
+                formaction="{{ route('receptions.complete-without-prescription', $reception['id']) }}"
+                @disabled(count($items) > 0)>Hoàn tất không kê thuốc</button>
+            <button type="submit" id="save-prescription" class="btn btn-outline-primary" @disabled(empty($items))>Lưu đơn thuốc</button>
+        </div>
     </div>
 </form>
 
-<template id="reception-medicine-template"><div class="row g-2 mb-2 reception-medicine-row"><div class="col-md-5"><select class="form-select medicine" required><option value="">Chọn thuốc</option>@foreach($medicines as $medicine)<option value="{{ $medicine['id'] }}">{{ $medicine['code'] }} - {{ $medicine['name'] }}</option>@endforeach</select></div><div class="col-md-2"><input type="number" step="0.001" min="0.001" class="form-control quantity" placeholder="Số lượng" required></div><div class="col-md-4"><input class="form-control instructions" maxlength="500" placeholder="Cách dùng" required></div><div class="col-md-1"><button type="button" class="btn btn-outline-danger" onclick="this.closest('.reception-medicine-row').remove();renameReceptionRows()">×</button></div></div></template>
+<template id="reception-medicine-template">
+    @include('prescriptions.medicine-row', ['index' => 0, 'item' => []])
+</template>
 <script>
-function renameReceptionRows() {
-    document.querySelectorAll('.reception-medicine-row').forEach((row, index) => {
-        row.querySelector('.medicine').name = `items[${index}][medicine_id]`;
-        row.querySelector('.quantity').name = `items[${index}][quantity]`;
-        row.querySelector('.instructions').name = `items[${index}][instructions]`;
+(() => {
+    const items = document.getElementById('reception-items');
+    const complete = document.getElementById('complete-visit');
+    const prescribe = document.getElementById('save-prescription');
+    const template = document.getElementById('reception-medicine-template');
+
+    function updateActions() {
+        const rows = items.querySelectorAll('.reception-medicine-row');
+        rows.forEach((row, index) => {
+            row.querySelectorAll('[data-field]').forEach(input => {
+                input.name = 'items[' + index + '][' + input.dataset.field + ']';
+            });
+        });
+        const hasItems = rows.length > 0;
+        complete.disabled = hasItems;
+        prescribe.disabled = !hasItems;
+        for (const button of [complete, prescribe]) {
+            button.classList.toggle('btn-primary', !button.disabled);
+            button.classList.toggle('btn-outline-primary', button.disabled);
+        }
+        document.getElementById('medicine-hint').textContent = hasItems
+            ? 'Lưu đơn thuốc sẽ hoàn tất lượt khám. Để không kê thuốc, hãy xóa tất cả các dòng thuốc.'
+            : 'Chưa có thuốc. Chọn “Thêm thuốc” nếu cần kê đơn.';
+    }
+
+    document.getElementById('add-medicine').addEventListener('click', () => {
+        items.append(template.content.cloneNode(true));
+        updateActions();
+        items.lastElementChild.querySelector('select').focus();
     });
-}
-function addReceptionMedicine() {
-    document.getElementById('reception-items').append(document.getElementById('reception-medicine-template').content.cloneNode(true));
-    renameReceptionRows();
-}
+    items.addEventListener('click', event => {
+        if (event.target.closest('[data-remove]')) {
+            event.target.closest('.reception-medicine-row').remove();
+            updateActions();
+        }
+    });
+    complete.form.addEventListener('submit', event => {
+        if (event.submitter === complete && !confirm('Hoàn tất lượt khám này mà không kê thuốc? Sau khi lưu, bạn không thể kê đơn từ phiếu này.')) {
+            event.preventDefault();
+        }
+    });
+    updateActions();
+})();
 </script>
 @endsection

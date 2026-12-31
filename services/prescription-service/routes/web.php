@@ -33,6 +33,7 @@ $router->group(['prefix' => 'internal/v1/receptions', 'middleware' => ['jwt', 'i
     $router->patch('/{id:[0-9]+}/cancel', ['middleware' => 'role:MEDICAL_STAFF', 'uses' => 'ReceptionController@cancel']);
     $router->patch('/{id:[0-9]+}/correct-citizen-id', ['middleware' => 'role:MEDICAL_STAFF', 'uses' => 'ReceptionController@correctCitizenId']);
     $router->post('/{id:[0-9]+}/start', ['middleware' => 'role:DOCTOR', 'uses' => 'ReceptionController@start']);
+    $router->post('/{id:[0-9]+}/complete-without-prescription', ['middleware' => 'role:DOCTOR', 'uses' => 'ReceptionController@completeWithoutPrescription']);
 });
 
 $router->group(['prefix' => 'internal/v1', 'middleware' => ['jwt', 'internal']], function () use ($router): void {

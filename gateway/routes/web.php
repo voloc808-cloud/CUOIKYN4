@@ -34,6 +34,7 @@ Route::middleware('pims.auth')->group(function (): void {
     Route::get('/tiep-nhan', [ReceptionController::class, 'create'])->middleware('pims.role:MEDICAL_STAFF')->name('receptions.create');
     Route::post('/tiep-nhan', [ReceptionController::class, 'store'])->middleware('pims.role:MEDICAL_STAFF')->name('receptions.store');
     Route::post('/phieu-tiep-nhan/{id}/bat-dau', [ReceptionController::class, 'start'])->middleware('pims.role:DOCTOR')->name('receptions.start');
+    Route::post('/phieu-tiep-nhan/{id}/hoan-tat-khong-ke-thuoc', [ReceptionController::class, 'completeWithoutPrescription'])->middleware('pims.role:DOCTOR')->name('receptions.complete-without-prescription');
     Route::patch('/phieu-tiep-nhan/{id}/huy', [ReceptionController::class, 'cancel'])->middleware('pims.role:MEDICAL_STAFF')->name('receptions.cancel');
     Route::patch('/phieu-tiep-nhan/{id}/sua-cccd', [ReceptionController::class, 'correctCitizenId'])->middleware('pims.role:MEDICAL_STAFF')->name('receptions.correct-citizen-id');
     Route::get('/benh-nhan/{patientId}/lich-su', [PatientHistoryController::class, 'show'])->middleware('pims.role:DOCTOR')->name('patients.history');

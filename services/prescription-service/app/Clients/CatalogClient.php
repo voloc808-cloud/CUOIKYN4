@@ -4,6 +4,7 @@ namespace App\Clients;
 
 use App\Exceptions\BusinessException;
 use GuzzleHttp\Client;
+use GuzzleHttp\ClientInterface;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use Pims\Common\Clients\ServiceHttpClient;
@@ -11,7 +12,13 @@ use Pims\Common\Clients\ServiceHttpClient;
 final class CatalogClient
 {
     private readonly ServiceHttpClient $http;
-    public function __construct() { $this->http = new ServiceHttpClient(new Client(['http_errors' => false]), Cache::store(), Log::getLogger(), 'danh mục', (string) env('SERVICE_CATALOG_URL')); }
+    public function __construct(?ClientInterface $client = null)
+    {
+        $this->http = new ServiceHttpClient(
+            $client ?? new Client(['http_errors' => false]), Cache::store(), Log::getLogger(),
+            'danh mục', (string) env('SERVICE_CATALOG_URL')
+        );
+    }
     public function medicine(int $id, string $token): array
     {
         $response = $this->http->request('GET', "/internal/v1/medicines/{$id}", ['headers' => $this->headers($token)]);

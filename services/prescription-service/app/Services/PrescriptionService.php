@@ -4,7 +4,6 @@ use App\Clients\CatalogClient;
 use App\Clients\InventoryClient;
 use App\Exceptions\BusinessException;
 use App\Models\Prescription;
-use App\Models\PatientReception;
 use App\Repositories\PrescriptionRepository;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -14,7 +13,14 @@ use App\Support\PrescriptionTransition;
 use Pims\Common\Exceptions\ServiceUnavailableException;
 final class PrescriptionService
 {
-    public function __construct(private readonly PrescriptionRepository $repository, private readonly CatalogClient $catalog, private readonly InventoryClient $inventory, private readonly PrescriptionTransition $transition, private readonly ApprovalSaga $saga) {}
+    public function __construct(
+        private readonly PrescriptionRepository $repository,
+        private readonly CatalogClient $catalog,
+        private readonly InventoryClient $inventory,
+        private readonly PrescriptionTransition $transition,
+        private readonly ApprovalSaga $saga,
+        private readonly PatientReceptionService $receptions,
+    ) {}
     public function list(string $role, int $userId, string $status = '') { return $this->repository->paginate($role, $userId, $status); }
     public function show(int $id, string $role, int $userId, string $token): Prescription
     {
@@ -28,13 +34,13 @@ final class PrescriptionService
         return DB::transaction(function () use ($data, $doctorId): Prescription {
             $reception = null;
             if (!empty($data['reception_id'])) {
-                $reception = PatientReception::query()->lockForUpdate()->findOrFail((int) $data['reception_id']);
-                if ((int) $reception->assigned_doctor_id !== $doctorId) {
-                    throw new BusinessException('Báº¡n khÃ´ng Ä‘Æ°á»£c kÃª Ä‘Æ¡n cho phiáº¿u Ä‘Ã£ phÃ¢n cho bÃ¡c sÄ© khÃ¡c', 'FORBIDDEN', 403);
-                }
-                if ($reception->status !== PatientReception::IN_PROGRESS || $reception->prescription()->exists()) {
-                    throw new BusinessException('Phiáº¿u tiáº¿p nháº­n khÃ´ng cÃ²n á»Ÿ tráº¡ng thÃ¡i cÃ³ thá»ƒ kÃª Ä‘Æ¡n', 'RECEPTION_NOT_PRESCRIBABLE', 409);
-                }
+                // Closing the visit and saving all medication lines must commit together.
+                $reception = $this->receptions->complete(
+                    (int) $data['reception_id'],
+                    $doctorId,
+                    $data['diagnosis'],
+                    $data['medical_advice'] ?? null,
+                );
             }
 
             $prescription = Prescription::create([
@@ -43,12 +49,11 @@ final class PrescriptionService
                 'patient_id' => $reception?->patient_id,
                 'patient_name' => $reception?->patient_name ?? $data['patient_name'],
                 'patient_code' => $reception?->patient_code ?? ($data['patient_code'] ?? null),
-                'diagnosis' => $data['diagnosis'] ?? null,
+                'diagnosis' => $reception?->diagnosis ?? $data['diagnosis'] ?? null,
                 'reception_id' => $reception?->id,
                 'status' => Prescription::NEW,
             ]);
             foreach ($data['items'] as $item) $prescription->details()->create($item);
-            if ($reception !== null) $reception->update(['status' => PatientReception::DONE]);
             return $prescription->load('details');
         });
     }
