@@ -35,7 +35,9 @@ final class ReceptionController extends Controller
 
             return view('receptions.index', [
                 'receptions' => $this->prescriptions->receptions($this->token($request), $query),
-                'specialties' => $this->auth->specialties($this->token($request)),
+                'specialties' => $request->session()->get('pims_user.role_code') === 'DOCTOR'
+                    ? []
+                    : $this->auth->specialties($this->token($request)),
             ]);
         } catch (ServiceApiException|ServiceUnavailableException $exception) {
             return back()->with('error', $exception->getMessage());
@@ -132,6 +134,31 @@ final class ReceptionController extends Controller
             return redirect()->route('receptions.queue', ['status' => 'IN_PROGRESS'])->with('success', 'Đã bắt đầu khám. Phiếu được lưu trong hàng chờ của bạn để tiếp tục.');
         } catch (ServiceApiException|ServiceUnavailableException $exception) {
             return back()->with('error', $exception->getMessage());
+        }
+    }
+
+    public function completeWithoutPrescription(Request $request, int $id)
+    {
+        $data = $request->validate([
+            'diagnosis' => ['required', 'string', 'max:1000'],
+            'medical_advice' => ['nullable', 'string', 'max:2000'],
+            'items' => ['prohibited'],
+        ], [
+            'diagnosis.required' => 'Vui lòng nhập chẩn đoán trước khi hoàn tất khám.',
+            'diagnosis.max' => 'Chẩn đoán không được vượt quá 1.000 ký tự.',
+            'medical_advice.max' => 'Lời dặn không được vượt quá 2.000 ký tự.',
+            'items.prohibited' => 'Hãy xóa các dòng thuốc trước khi hoàn tất không kê thuốc.',
+        ]);
+
+        try {
+            $visit = $this->prescriptions->completeWithoutPrescription($this->token($request), $id, $data);
+            $redirect = !empty($visit['patient_id'])
+                ? redirect()->route('patients.history', $visit['patient_id'])
+                : redirect()->route('receptions.queue', ['status' => 'DONE']);
+
+            return $redirect->with('success', 'Đã hoàn tất khám không kê thuốc. Kết quả đã lưu trong lịch sử bệnh nhân.');
+        } catch (ServiceApiException|ServiceUnavailableException $exception) {
+            return back()->withInput()->with('error', $exception->getMessage());
         }
     }
 

@@ -25,6 +25,7 @@
             <nav class="nav flex-column gap-1">
                 <a class="nav-link {{ request()->routeIs('dashboard') ? 'active' : '' }}" href="{{ route('dashboard') }}">Tổng quan</a>
                 @if(($currentUser['role_code'] ?? '') === 'DOCTOR')
+                    <a class="nav-link {{ request()->routeIs('receptions.queue') ? 'active' : '' }}" href="{{ route('receptions.queue') }}">Hàng chờ khám</a>
                     <a class="nav-link" href="{{ route('prescriptions.create') }}">Kê đơn</a>
                     <a class="nav-link" href="{{ route('prescriptions.index') }}">Lịch sử đơn</a>
                 @elseif(($currentUser['role_code'] ?? '') === 'ADMIN')

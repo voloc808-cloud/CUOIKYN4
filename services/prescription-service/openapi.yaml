@@ -9,7 +9,43 @@ paths:
     get: {security: [], operationId: health, responses: {'200': {description: Healthy}, '503': {description: Database unavailable}}}
   /api/v1/prescriptions:
     get: {operationId: listPrescriptions, description: Doctors only receive their own prescriptions., responses: {'200': {$ref: '#/components/responses/Success'}}}
-    post: {operationId: createPrescription, responses: {'201': {$ref: '#/components/responses/Success'}, '422': {$ref: '#/components/responses/Error'}}}
+    post:
+      operationId: createPrescription
+      description: Requires one or more medicines. With reception_id, diagnosis is required and medical_advice is optional. Saves the visit outcome atomically with the prescription.
+      responses:
+        '201': {$ref: '#/components/responses/Success'}
+        '409': {description: Visit is not in progress or already has a prescription}
+        '422': {$ref: '#/components/responses/Error'}
+  /internal/v1/receptions/{id}/complete-without-prescription:
+    post:
+      operationId: completeWithoutPrescription
+      description: Only the assigned doctor can complete an IN_PROGRESS visit. No prescription, payment or inventory operation is created.
+      parameters: [{$ref: '#/components/parameters/Id'}, {$ref: '#/components/parameters/InternalKey'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [diagnosis]
+              properties:
+                diagnosis: {type: string, minLength: 1, maxLength: 1000}
+                medical_advice: {type: string, nullable: true, maxLength: 2000}
+      responses:
+        '200': {$ref: '#/components/responses/Success'}
+        '403': {description: Not the assigned doctor}
+        '409': {description: Visit is not in progress or already has a prescription}
+        '422': {description: Missing diagnosis, invalid notes or medication lines submitted}
+  /internal/v1/patients/{patientId}/history:
+    get:
+      operationId: patientHistory
+      description: Returns up to 20 visits with diagnosis, medical_advice, completed_at and prescription_code, and up to 20 prescriptions.
+      parameters:
+        - {name: patientId, in: path, required: true, schema: {type: integer}}
+        - {$ref: '#/components/parameters/InternalKey'}
+      responses:
+        '200': {$ref: '#/components/responses/Success'}
+        '403': {description: Doctor not assigned to this patient}
   /api/v1/prescriptions/{id}:
     parameters: [{$ref: '#/components/parameters/Id'}]
     get: {operationId: getPrescription, responses: {'200': {$ref: '#/components/responses/Success'}, '404': {$ref: '#/components/responses/Error'}}}

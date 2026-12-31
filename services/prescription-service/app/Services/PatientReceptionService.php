@@ -131,6 +131,25 @@ final class PatientReceptionService
         });
     }
 
+    public function complete(int $id, int $doctorId, string $diagnosis, ?string $medicalAdvice): PatientReception
+    {
+        return DB::transaction(function () use ($id, $doctorId, $diagnosis, $medicalAdvice): PatientReception {
+            $reception = PatientReception::query()->lockForUpdate()->findOrFail($id);
+            $this->assertAssignedDoctorCanAccess($reception, 'DOCTOR', $doctorId);
+            if ($reception->status !== PatientReception::IN_PROGRESS || $reception->prescription()->exists()) {
+                throw new BusinessException('Chỉ có thể hoàn tất phiếu đang khám và chưa có đơn thuốc.', 'RECEPTION_NOT_COMPLETABLE', 409);
+            }
+
+            $reception->diagnosis = trim($diagnosis);
+            $reception->medical_advice = $medicalAdvice !== null ? trim($medicalAdvice) : null;
+            $reception->completed_at = Carbon::now();
+            $reception->status = PatientReception::DONE;
+            $reception->save();
+
+            return $reception;
+        });
+    }
+
     private function assertAssignedDoctorCanAccess(PatientReception $reception, string $role, int $userId): void
     {
         if ($role === 'DOCTOR' && (int) $reception->assigned_doctor_id !== $userId) {

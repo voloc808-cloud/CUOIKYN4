@@ -20,7 +20,11 @@ final class PatientReception extends Model
         'specialty_id', 'specialty_name', 'assigned_doctor_id', 'assigned_doctor_name', 'received_by', 'status',
     ];
 
+    // Clinical notes are only included explicitly in the doctor's history response.
+    protected $hidden = ['diagnosis', 'medical_advice'];
+
     protected $casts = [
+        'completed_at' => 'datetime',
         'date_of_birth' => 'date:Y-m-d',
         'has_insurance' => 'boolean',
         'insurance_benefit_percent' => 'integer',

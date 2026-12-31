@@ -68,4 +68,20 @@ final class ReceptionController extends Controller
 
         return ApiResponse::success($this->service->start($id, (int) $user->id), 'Đã bắt đầu khám');
     }
+
+    public function completeWithoutPrescription(int $id, Request $request)
+    {
+        $data = validator($request->all(), [
+            'diagnosis' => ['required', 'string', 'max:1000'],
+            'medical_advice' => ['nullable', 'string', 'max:2000'],
+            'items' => ['prohibited'],
+        ])->validate();
+        $user = $request->attributes->get('auth_user');
+        $reception = $this->service->complete($id, (int) $user->id, $data['diagnosis'], $data['medical_advice'] ?? null);
+
+        return ApiResponse::success(
+            $reception->only(['id', 'patient_id', 'status', 'completed_at']),
+            'Đã hoàn tất khám không kê thuốc.'
+        );
+    }
 }

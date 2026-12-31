@@ -13,7 +13,14 @@ use App\Support\PrescriptionTransition;
 use Pims\Common\Exceptions\ServiceUnavailableException;
 final class PrescriptionService
 {
-    public function __construct(private readonly PrescriptionRepository $repository, private readonly CatalogClient $catalog, private readonly InventoryClient $inventory, private readonly PrescriptionTransition $transition, private readonly ApprovalSaga $saga) {}
+    public function __construct(
+        private readonly PrescriptionRepository $repository,
+        private readonly CatalogClient $catalog,
+        private readonly InventoryClient $inventory,
+        private readonly PrescriptionTransition $transition,
+        private readonly ApprovalSaga $saga,
+        private readonly PatientReceptionService $receptions,
+    ) {}
     public function list(string $role, int $userId, string $status = '') { return $this->repository->paginate($role, $userId, $status); }
     public function show(int $id, string $role, int $userId, string $token): Prescription
     {
@@ -25,7 +32,27 @@ final class PrescriptionService
     {
         foreach ($data['items'] as $item) $this->catalog->medicine((int) $item['medicine_id'], $token);
         return DB::transaction(function () use ($data, $doctorId): Prescription {
-            $prescription = Prescription::create(['prescription_code' => 'DT-'.\Illuminate\Support\Carbon::now()->format('YmdHis').'-'.random_int(100, 999), 'doctor_id' => $doctorId, 'patient_name' => $data['patient_name'], 'patient_code' => $data['patient_code'] ?? null, 'diagnosis' => $data['diagnosis'] ?? null, 'status' => Prescription::NEW]);
+            $reception = null;
+            if (!empty($data['reception_id'])) {
+                // Closing the visit and saving all medication lines must commit together.
+                $reception = $this->receptions->complete(
+                    (int) $data['reception_id'],
+                    $doctorId,
+                    $data['diagnosis'],
+                    $data['medical_advice'] ?? null,
+                );
+            }
+
+            $prescription = Prescription::create([
+                'prescription_code' => 'DT-'.\Illuminate\Support\Carbon::now()->format('YmdHis').'-'.random_int(100, 999),
+                'doctor_id' => $doctorId,
+                'patient_id' => $reception?->patient_id,
+                'patient_name' => $reception?->patient_name ?? $data['patient_name'],
+                'patient_code' => $reception?->patient_code ?? ($data['patient_code'] ?? null),
+                'diagnosis' => $reception?->diagnosis ?? $data['diagnosis'] ?? null,
+                'reception_id' => $reception?->id,
+                'status' => Prescription::NEW,
+            ]);
             foreach ($data['items'] as $item) $prescription->details()->create($item);
             return $prescription->load('details');
         });

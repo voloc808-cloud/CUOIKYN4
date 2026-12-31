@@ -9,10 +9,50 @@ final class PrescriptionController extends Controller
 {
     public function __construct(private readonly PrescriptionClient $prescriptions, private readonly CatalogClient $catalog) {}
     public function index(Request $request) { try { $status = request()->routeIs('prescriptions.pending') ? 'NEW' : (string) $request->query('status', ''); return view('prescriptions.index', ['prescriptions' => $this->prescriptions->list($this->token($request), $status, max(1, (int) $request->query('page', 1)))]); } catch (ServiceApiException|ServiceUnavailableException $e) { return back()->with('error', $e->getMessage()); } }
-    public function create(Request $request) { try { return view('prescriptions.create', ['medicines' => $this->catalog->medicines($this->token($request))['data'] ?? []]); } catch (ServiceApiException|ServiceUnavailableException $e) { return back()->with('error', $e->getMessage()); } }
+    public function create(Request $request)
+    {
+        $reception = null;
+        if ($request->filled('reception_id')) {
+            try {
+                $reception = $this->prescriptions->showReception($this->token($request), (int) $request->query('reception_id'));
+            } catch (ServiceApiException|ServiceUnavailableException $e) {
+                return redirect()->route('receptions.queue')->with('error', $e->getMessage());
+            }
+            if (($reception['status'] ?? '') !== 'IN_PROGRESS') {
+                return redirect()->route('receptions.queue')->with('error', 'Phiếu không ở trạng thái đang khám. Hãy kiểm tra lại hàng chờ.');
+            }
+        }
+
+        try {
+            $medicines = $this->catalog->medicines($this->token($request))['data'] ?? [];
+
+            return view($reception ? 'prescriptions.from-reception' : 'prescriptions.create', compact('medicines', 'reception'));
+        } catch (ServiceApiException|ServiceUnavailableException $e) {
+            if ($reception !== null) {
+                return view('prescriptions.from-reception', [
+                    'reception' => $reception, 'medicines' => [],
+                    'medicineWarning' => 'Không tải được danh sách thuốc. Nếu cần kê đơn, hãy thử lại sau.',
+                ]);
+            }
+            return back()->with('error', $e->getMessage());
+        }
+    }
     public function store(Request $request)
     {
-        $data = $request->validate(['patient_name' => ['required','max:150'], 'patient_code' => ['nullable','max:50'], 'diagnosis' => ['nullable','max:1000'], 'items' => ['required','array','min:1'], 'items.*.medicine_id' => ['required','integer','distinct'], 'items.*.quantity' => ['required','numeric','gt:0'], 'items.*.instructions' => ['required','max:500']]);
+        $data = $request->validate([
+            'patient_name' => ['required', 'string', 'max:150'],
+            'patient_code' => ['nullable', 'string', 'max:50'],
+            'reception_id' => ['nullable', 'integer', 'min:1'],
+            'diagnosis' => ['required_with:reception_id', 'nullable', 'string', 'max:1000'],
+            'medical_advice' => ['exclude_without:reception_id', 'nullable', 'string', 'max:2000'],
+            'items' => ['required', 'array', 'min:1'],
+            'items.*.medicine_id' => ['required', 'integer', 'distinct'],
+            'items.*.quantity' => ['required', 'numeric', 'gt:0'],
+            'items.*.instructions' => ['required', 'string', 'max:500'],
+        ], [
+            'diagnosis.required_with' => 'Vui lòng nhập chẩn đoán trước khi hoàn tất khám.',
+            'items.required' => 'Hãy thêm thuốc vào đơn hoặc chọn hoàn tất không kê thuốc trên phiếu khám.',
+        ]);
         try { $item = $this->prescriptions->create($this->token($request), $data); return redirect()->route('prescriptions.show', $item['id'])->with('success', 'Kê đơn thành công.'); } catch (ServiceApiException|ServiceUnavailableException $e) { return back()->withInput()->with('error', $e->getMessage()); }
     }
     public function show(Request $request, int $id) { try { return view('prescriptions.show', ['prescription' => $this->prescriptions->show($this->token($request), $id)]); } catch (ServiceApiException|ServiceUnavailableException $e) { return back()->with('error', $e->getMessage()); } }

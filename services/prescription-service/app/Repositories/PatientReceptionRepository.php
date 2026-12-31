@@ -11,10 +11,10 @@ final class PatientReceptionRepository
     public function paginate(string $role, int $userId, array $filters): LengthAwarePaginator
     {
         $query = PatientReception::query()
-            ->with([
-                'prescription:id,reception_id,prescription_code',
-                'prescription.payment:id,prescription_id,status,receipt_code,receipt_issued_at',
-            ])
+            ->with('prescription:id,reception_id,prescription_code')
+            ->when($role !== 'DOCTOR', fn (Builder $builder) => $builder->with(
+                'prescription.payment:id,prescription_id,status,receipt_code,receipt_issued_at'
+            ))
             ->when($role === 'DOCTOR', fn (Builder $builder) => $builder->where('assigned_doctor_id', $userId))
             ->when(isset($filters['status']), fn (Builder $builder) => $builder->where('status', $filters['status']))
             ->when(!isset($filters['status']) && $role === 'DOCTOR', fn (Builder $builder) => $builder->whereIn('status', [PatientReception::WAITING, PatientReception::IN_PROGRESS]))
